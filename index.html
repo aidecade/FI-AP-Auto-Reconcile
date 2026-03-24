@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FI-AP Auto Monitor · SiPH</title>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.7.1/lib/msal-browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f2f1ee;--surface:#fff;--s2:#f7f6f3;--s3:#edece9;
+  --border:#dedad4;--b2:#c5c2ba;
+  --text:#19180f;--t2:#54524b;--t3:#888680;
+  --blue:#185fa5;--blue-bg:#e6f1fb;--blue-t:#0c447c;
+  --green:#246038;--green-bg:#e5f3eb;--green-t:#163d24;
+  --amber:#884e00;--amber-bg:#fdf1dc;--amber-t:#613800;
+  --red:#9c1c1c;--red-bg:#fce5e5;--red-t:#6e1212;
+  --purple:#4830a0;--purple-bg:#eceafc;--purple-t:#2e1e78;
+  --teal:#0c5c4a;--teal-bg:#ddf3ec;--teal-t:#073a2f;
+  --r:8px;--rl:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans Thai',sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+
+/* ── SCREENS ── */
+.screen{display:none;flex:1;overflow:hidden}
+.screen.show{display:flex;flex-direction:column}
+
+/* ══════════════════════════ SETUP ══════════════════════════ */
+.setup-body{flex:1;overflow-y:auto;padding:24px 20px;display:flex;flex-direction:column;gap:14px;max-width:860px;margin:0 auto;width:100%}
+.setup-header{background:var(--blue);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-shrink:0}
+.setup-header-title{font-size:14px;font-weight:800;color:#fff}
+.setup-header-sub{font-size:11px;color:rgba(255,255,255,.65)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:18px 20px}
+.card-title{font-size:13px;font-weight:800;color:var(--text);margin-bottom:3px;display:flex;align-items:center;gap:8px}
+.card-sub{font-size:11px;color:var(--t3);margin-bottom:14px;line-height:1.6}
+.num-badge{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+
+.field-grid{display:grid;gap:10px}
+.field-grid.col2{grid-template-columns:1fr 1fr}
+.field-grid.col3{grid-template-columns:1fr 1fr 1fr}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label{font-size:10px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.3px}
+.field input,.field select{padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:12px;color:var(--text);background:var(--surface);outline:none;transition:border-color .15s;font-family:inherit}
+.field input:focus,.field select:focus{border-color:var(--blue)}
+.field .hint{font-size:9px;color:var(--t3);line-height:1.5}
+.field .hint code{background:var(--s3);padding:1px 4px;border-radius:3px;font-family:monospace;font-size:9px}
+
+.alert{border-radius:var(--r);padding:9px 12px;font-size:11px;line-height:1.6;display:flex;gap:8px;align-items:flex-start}
+.alert svg{flex-shrink:0;margin-top:1px}
+.alert.blue{background:var(--blue-bg);border:1px solid #b5d4f4;color:var(--blue-t)}
+.alert.amber{background:var(--amber-bg);border:1px solid #e5b84d;color:var(--amber-t)}
+.alert.green{background:var(--green-bg);border:1px solid #8fc9a8;color:var(--green-t)}
+
+/* folder preview */
+.folder-preview{background:var(--s3);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;font-family:monospace;font-size:10px;line-height:2;color:var(--t2)}
+.fp-root{color:var(--blue-t);font-weight:700}
+.fp-folder{color:var(--green-t);font-weight:600}
+.fp-file{color:var(--t3)}
+.fp-new{color:var(--amber-t);font-weight:700}
+
+.guide-steps{display:flex;flex-direction:column;gap:8px}
+.gs{display:flex;gap:10px;font-size:11px;color:var(--t2);line-height:1.6}
+.gs-n{width:18px;height:18px;border-radius:50%;background:var(--s3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0;color:var(--t2)}
+.gs code{background:var(--s3);padding:1px 5px;border-radius:3px;font-family:monospace;font-size:9px;color:var(--text)}
+
+.btn-row{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding-top:4px}
+
+/* ══════════════════════════ MAIN APP ══════════════════════════ */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;gap:10px;height:48px;flex-shrink:0}
+.logo{font-size:13px;font-weight:800;color:var(--blue);display:flex;align-items:center;gap:7px}
+.chip{background:var(--blue);color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;letter-spacing:.5px}
+.pipe{width:1px;height:18px;background:var(--border);flex-shrink:0}
+.spacer{flex:1}
+.status-pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;padding:4px 10px;border-radius:20px}
+.sp-watch{background:var(--green-bg);color:var(--green-t);border:1px solid #8fc9a8}
+.sp-idle{background:var(--s2);color:var(--t3);border:1px solid var(--border)}
+.sp-scanning{background:var(--blue-bg);color:var(--blue-t);border:1px solid #b5d4f4}
+.sp-processing{background:var(--amber-bg);color:var(--amber-t);border:1px solid #e5b84d}
+.pill-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.anim-blink{animation:blink 1.5s infinite}
+.anim-pulse{animation:blink 2.5s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+
+.user-pill{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--t2);background:var(--s2);border:1px solid var(--border);padding:3px 9px;border-radius:20px;cursor:pointer}
+.avatar{width:18px;height:18px;border-radius:50%;background:var(--blue-bg);color:var(--blue-t);font-size:8px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+.main-body{display:flex;flex:1;overflow:hidden}
+
+/* LEFT */
+.sidebar{width:272px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.sb-head{padding:8px 12px 6px;font-size:10px;font-weight:700;color:var(--t3);letter-spacing:.5px;text-transform:uppercase;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:7px 8px}
+.stat{border-radius:6px;padding:5px 6px;border:1px solid var(--border);background:var(--s2);text-align:center}
+.stat .l{font-size:8px;color:var(--t3);display:block}
+.stat .v{font-size:16px;font-weight:800;display:block}
+.stat.b .v{color:var(--blue)}.stat.g .v{color:var(--green)}.stat.a .v{color:var(--amber)}.stat.r .v{color:var(--red)}
+
+.folder-watch-box{margin:0 8px 6px;background:var(--s3);border:1px solid var(--border);border-radius:var(--r);padding:7px 9px}
+.fwb-path{font-size:9px;font-family:monospace;color:var(--blue-t);font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fwb-meta{font-size:8px;color:var(--t3);margin-top:2px}
+
+.queue-head{padding:4px 12px 3px;font-size:10px;font-weight:700;color:var(--t3);letter-spacing:.4px;text-transform:uppercase;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.queue{flex:1;overflow-y:auto;padding:3px 6px 6px}
+
+/* bundle card in queue */
+.bc{display:flex;align-items:flex-start;gap:6px;padding:6px 7px;border-radius:var(--r);cursor:pointer;border:1px solid transparent;margin-bottom:3px;transition:all .15s;position:relative}
+.bc:hover{background:var(--s2);border-color:var(--border)}
+.bc.active{background:var(--blue-bg);border-color:#b5d4f4}
+.bc.new-anim{animation:newBundle .5s ease}
+@keyframes newBundle{0%{background:rgba(24,95,165,.15)}100%{background:transparent}}
+.bc-icon{width:30px;height:34px;border-radius:5px;background:var(--s3);border:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex-shrink:0}
+.bc-icon span{font-size:7px;font-weight:700;color:var(--t3)}
+.bc-info{flex:1;min-width:0}
+.bc-name{font-size:11px;font-weight:700;color:var(--text);font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bc-date{font-size:9px;color:var(--t3);margin-top:1px}
+.bc-files{font-size:9px;color:var(--t3)}
+.bc-badge{position:absolute;top:6px;right:7px;font-size:8px;font-weight:700;padding:1px 5px;border-radius:3px}
+.bc-badge.pass{background:var(--green-bg);color:var(--green-t)}
+.bc-badge.warn{background:var(--amber-bg);color:var(--amber-t)}
+.bc-badge.fail{background:var(--red-bg);color:var(--red-t)}
+.bc-badge.processing{background:var(--blue-bg);color:var(--blue-t)}
+.bc-badge.waiting{background:var(--s3);color:var(--t3)}
+.sdot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.sdot.pass{background:var(--green)}.sdot.warn{background:var(--amber)}.sdot.fail{background:var(--red)}.sdot.processing{background:var(--blue);animation:blink .8s infinite}.sdot.waiting{background:var(--b2)}
+
+.empty-q{display:flex;flex-direction:column;align-items:center;padding:20px 10px;gap:4px;color:var(--t3)}
+.eq-icon{font-size:22px;opacity:.3}.eq-title{font-size:10px;font-weight:700}.eq-sub{font-size:9px;text-align:center;line-height:1.5}
+
+/* CENTER */
+.center{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px;min-width:0}
+
+/* Watch header card */
+.watch-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:10px 14px;display:flex;align-items:center;gap:12px}
+.wc-info{flex:1}
+.wc-title{font-size:13px;font-weight:800}
+.wc-sub{font-size:10px;color:var(--t3);margin-top:2px;font-family:monospace}
+.wc-controls{display:flex;align-items:center;gap:7px}
+.interval-select{padding:5px 7px;border:1px solid var(--border);border-radius:var(--r);font-size:10px;color:var(--text);background:var(--surface);outline:none;font-family:inherit;cursor:pointer}
+
+/* Log terminal */
+.terminal{background:#16181e;border-radius:var(--rl);padding:0;overflow:hidden;border:1px solid #2a2d38}
+.terminal-bar{background:#1e2130;padding:7px 12px;display:flex;align-items:center;gap:7px;border-bottom:1px solid #2a2d38}
+.term-dot{width:9px;height:9px;border-radius:50%}
+.term-title{font-size:9px;font-weight:700;color:#6a6e7e;flex:1;text-align:center;font-family:monospace}
+.term-badge{font-size:8px;font-weight:700;padding:1px 6px;border-radius:3px;background:#2a2d38;color:#6a6e7e;font-family:monospace}
+.log-content{padding:8px 12px;font-size:9px;font-family:'Courier New',monospace;line-height:1.9;max-height:160px;min-height:80px;overflow-y:auto}
+.ll{display:flex;gap:8px}
+.lt{color:#4a4e5e;flex-shrink:0;width:52px}
+.lm.info{color:#6ab0f5}.lm.ok{color:#73c991}.lm.warn{color:#f5c97a}.lm.err{color:#f57a7a}.lm.dim{color:#4a4e5e}.lm.sp{color:#c586f0}.lm.new{color:#ffcc02;font-weight:700}
+
+/* Folder timeline */
+.timeline-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);overflow:hidden}
+.tc-head{padding:8px 12px;background:var(--s2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.tc-title{font-size:11px;font-weight:700;flex:1}
+.tc-body{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+
+/* folder detail row */
+.fdr{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:var(--r);border:1px solid var(--border);background:var(--s2)}
+.fdr-folder{font-family:monospace;font-size:10px;font-weight:700;color:var(--green-t);min-width:140px}
+.fdr-date{font-size:9px;color:var(--t3);flex-shrink:0}
+.fdr-files{display:flex;gap:3px;flex-wrap:wrap;flex:1}
+.fdr-status{font-size:9px;font-weight:700;padding:1px 6px;border-radius:3px;flex-shrink:0}
+.fdr-status.pass{background:var(--green-bg);color:var(--green-t)}
+.fdr-status.warn{background:var(--amber-bg);color:var(--amber-t)}
+.fdr-status.fail{background:var(--red-bg);color:var(--red-t)}
+.fdr-status.processing{background:var(--blue-bg);color:var(--blue-t)}
+.fdr-status.new{background:#ffcc0220;color:#a88400;border:1px solid #ffcc02}
+
+/* file type badges */
+.ftb{font-size:7px;font-weight:800;padding:1px 4px;border-radius:3px;border:1px solid transparent}
+.ftb.pdf{background:#fce5e5;color:#9c1c1c;border-color:#f5a0a0}
+.ftb.img{background:var(--purple-bg);color:var(--purple-t);border-color:#b5a8f0}
+.ftb.word{background:var(--blue-bg);color:var(--blue-t);border-color:#b5d4f4}
+.ftb.excel{background:var(--green-bg);color:var(--green-t);border-color:#8fc9a8}
+.ftb.other{background:var(--s3);color:var(--t3)}
+
+/* doc category badge */
+.dcb{font-size:7px;font-weight:800;padding:1px 4px;border-radius:3px}
+.dcb.hlk{background:#fdf1dc;color:#613800}
+.dcb.quo{background:var(--purple-bg);color:var(--purple-t)}
+.dcb.b06{background:#fce5e5;color:#6e1212}
+.dcb.pr{background:var(--purple-bg);color:var(--purple-t)}
+.dcb.prr{background:var(--green-bg);color:var(--green-t)}
+.dcb.por{background:var(--teal-bg);color:var(--teal-t)}
+.dcb.po{background:var(--blue-bg);color:var(--blue-t)}
+.dcb.inv{background:var(--amber-bg);color:var(--amber-t)}
+.dcb.gr{background:#ddf3ec;color:#073a2f}
+.dcb.other{background:var(--s3);color:var(--t3)}
+
+/* RIGHT PANEL */
+.right-panel{width:330px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.rp-head{padding:8px 12px 5px;font-size:10px;font-weight:700;color:var(--t3);letter-spacing:.5px;text-transform:uppercase;border-bottom:none}
+.tabs{display:flex;border-bottom:1px solid var(--border)}
+.tab{padding:6px 10px;font-size:10px;font-weight:700;color:var(--t3);cursor:pointer;border:none;background:transparent;border-bottom:2px solid transparent;transition:all .15s;font-family:inherit}
+.tab:hover{color:var(--text)}.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+.tab-body{flex:1;overflow-y:auto}
+.pb{padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+
+.verdict-card{border-radius:var(--rl);padding:10px 11px;border:2px solid;display:flex;align-items:flex-start;gap:8px}
+.vc.pass{background:var(--green-bg);border-color:#4aad78}
+.vc.warn{background:var(--amber-bg);border-color:#e09028}
+.vc.fail{background:var(--red-bg);border-color:#d85858}
+.vc.idle{background:var(--s2);border-color:var(--border)}
+.v-ico{font-size:20px;flex-shrink:0}.v-ttl{font-size:11px;font-weight:800}.v-sub{font-size:10px;margin-top:2px;line-height:1.5}
+.score-ring{margin-left:auto;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:1px}
+.score-ring svg{width:44px;height:44px}.sr-lbl{font-size:8px;color:var(--t3)}
+
+.section-title{font-size:9px;font-weight:700;color:var(--t3);letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px}
+.mini-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+.ms{border-radius:var(--r);padding:4px 7px;border:1px solid var(--border);background:var(--s2)}
+.ms .l{font-size:8px;color:var(--t3)}.ms .v{font-size:14px;font-weight:800}
+.ms.g .v{color:var(--green)}.ms.a .v{color:var(--amber)}.ms.r .v{color:var(--red)}
+.ci{display:flex;align-items:flex-start;gap:5px;padding:4px 6px;border-radius:var(--r);margin-bottom:2px;border:1px solid transparent}
+.ci.pass{background:var(--green-bg);border-color:#8fc9a8}.ci.warn{background:var(--amber-bg);border-color:#e5c96a}
+.ci.fail{background:var(--red-bg);border-color:#f5a0a0}.ci.skip{background:var(--s2);border-color:var(--border)}
+.ci-icon{font-size:9px;flex-shrink:0;margin-top:1px;width:10px}
+.ci.pass .ci-icon::before{content:'✓';color:var(--green);font-weight:800}
+.ci.warn .ci-icon::before{content:'⚠';color:var(--amber)}
+.ci.fail .ci-icon::before{content:'✗';color:var(--red);font-weight:800}
+.ci.skip .ci-icon::before{content:'–';color:var(--t3)}
+.ci-no{font-size:8px;color:var(--t3);min-width:20px;flex-shrink:0}
+.ci-lbl{font-size:9px;font-weight:700;color:var(--text)}.ci-det{font-size:9px;color:var(--t2);margin-top:1px;line-height:1.4}
+.cat-row{display:flex;align-items:center;gap:5px;margin-top:4px;margin-bottom:3px}
+.exc-item{background:var(--red-bg);border:1px solid #f5a0a0;border-radius:var(--r);padding:4px 6px;font-size:9px;color:var(--red-t);margin-bottom:2px;display:flex;gap:4px}
+.rec-box{background:var(--s2);border:1px solid var(--border);border-radius:var(--r);padding:6px 8px;font-size:10px;color:var(--t2);line-height:1.6}
+.pay-row{display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:var(--r);border:1px solid transparent;font-size:10px;font-weight:700}
+.pay-row.yes{background:var(--green-bg);border-color:#8fc9a8;color:var(--green-t)}
+.pay-row.no{background:var(--red-bg);border-color:#f5a0a0;color:var(--red-t)}
+.report-pre{background:var(--s2);border:1px solid var(--border);border-radius:var(--r);padding:6px 8px;font-size:8px;font-family:monospace;color:var(--t2);white-space:pre-wrap;max-height:500px;overflow-y:auto;line-height:1.75}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:var(--r);font-size:11px;font-weight:700;cursor:pointer;border:none;transition:all .15s;white-space:nowrap;font-family:inherit}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--blue);color:#fff}.btn-primary:hover:not(:disabled){background:#144e90}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover:not(:disabled){background:#1a4a2a}
+.btn-ghost{background:var(--s2);color:var(--text);border:1px solid var(--border)}.btn-ghost:hover:not(:disabled){background:var(--s3)}
+.btn-red{background:var(--red);color:#fff}.btn-sm{padding:4px 8px;font-size:10px}
+.btn-ms{background:#0078d4;color:#fff}.btn-ms:hover{background:#106ebe}
+.btn-lg{padding:10px 20px;font-size:13px}
+
+.empty-right{display:flex;flex-direction:column;align-items:center;padding:40px 16px;gap:5px;color:var(--t3)}
+.er-icon{font-size:26px;opacity:.3}.er-title{font-size:11px;font-weight:700}.er-sub{font-size:9px;text-align:center}
+
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+.spin{display:inline-block;width:9px;height:9px;border:1.5px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- ══════════ SETUP SCREEN ══════════ -->
+<div class="screen show" id="scSetup">
+<div class="setup-header">
+  <div>
+    <div class="setup-header-title">FI-AP Auto Monitor · การตั้งค่า</div>
+    <div class="setup-header-sub">ตั้งค่าครั้งเดียว ระบบจะ Watch SharePoint อัตโนมัติ</div>
+  </div>
+</div>
+<div class="setup-body">
+
+  <!-- Folder naming explained -->
+  <div class="card">
+    <div class="card-title"><span class="num-badge">📁</span>รูปแบบ Folder ที่รองรับ</div>
+    <div class="card-sub">ระบบจะตรวจจับ Folder ใหม่ใน SharePoint ตาม naming convention ที่กำหนด แล้ววิเคราะห์ไฟล์ข้างใน <strong>อัตโนมัติ</strong></div>
+    <div class="folder-preview">
+<span class="fp-root">📁 /FI-AP/Incoming/</span>
+│
+├── <span class="fp-folder">1_24.03.26_1/</span>  <span style="color:#666">← Bundle แรกของวัน 24 มี.ค. 69</span>
+│   ├── <span class="fp-file">PR_1100094868.pdf</span>
+│   ├── <span class="fp-file">PO_4100109818.pdf</span>
+│   ├── <span class="fp-file">INV_IV6802025.jpg</span>
+│   └── <span class="fp-file">GR_5000000861.docx</span>
+│
+├── <span class="fp-folder">2_24.03.26_2/</span>  <span style="color:#666">← Bundle ที่ 2 ของวันเดียวกัน</span>
+│   └── <span class="fp-file">PR_... PO_... INV_... GR_...</span>
+│
+├── <span class="fp-folder">3_24.03.26_3/</span>
+├── <span class="fp-folder">4_24.03.26_4/</span>
+│
+<span class="fp-new">└── 5_25.03.26_1/  ← วันใหม่ → folder ใหม่ตรวจทันที!</span>
+    </div>
+
+    <div style="margin-top:10px;font-size:10px;color:var(--t2);line-height:1.8">
+      <strong>Pattern:</strong> <code style="background:var(--s3);padding:2px 6px;border-radius:4px;font-size:10px">{running}_{DD.MM.YY}_{seq}</code>
+      &nbsp;&nbsp;|&nbsp;&nbsp;
+      <strong>Trigger:</strong> มี folder ใหม่ที่ยังไม่เคยตรวจ = วิเคราะห์ทันที
+      &nbsp;&nbsp;|&nbsp;&nbsp;
+      <strong>ไฟล์ในแต่ละ folder:</strong> หลายประเภทรวมกันได้ (PDF, Word, Excel, รูปภาพ)
+    </div>
+  </div>
+
+  <!-- Azure AD config -->
+  <div class="card">
+    <div class="card-title"><span class="num-badge">1</span>Azure AD App Registration <span style="font-size:10px;color:var(--t3);font-weight:400">(IT Admin ทำครั้งเดียว)</span></div>
+    <div class="card-sub">เพื่อให้ระบบมีสิทธิ์เข้าถึง SharePoint ผ่าน Microsoft Graph API</div>
+    <div class="guide-steps">
+      <div class="gs"><span class="gs-n">1</span><div>ไปที่ <code>portal.azure.com</code> → Azure Active Directory → App Registrations → New Registration</div></div>
+      <div class="gs"><span class="gs-n">2</span><div>ตั้งชื่อ <code>FI-AP Monitor</code> → Accounts in this org only → Redirect URI: <code>Single-page application</code> → ใส่ URL ของไฟล์ HTML นี้</div></div>
+      <div class="gs"><span class="gs-n">3</span><div>API permissions → Add → Microsoft Graph → Delegated → เพิ่ม <code>Files.Read.All</code> + <code>Sites.Read.All</code> + <code>User.Read</code> → Grant admin consent</div></div>
+      <div class="gs"><span class="gs-n">4</span><div>คัดลอก <code>Application (client) ID</code> และ <code>Directory (tenant) ID</code> จากหน้า Overview</div></div>
+    </div>
+    <div class="field-grid col2" style="margin-top:12px">
+      <div class="field">
+        <label>Azure AD Client ID</label>
+        <input id="cClientId" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+        <span class="hint">Application (client) ID จาก App Registration</span>
+      </div>
+      <div class="field">
+        <label>Azure AD Tenant ID</label>
+        <input id="cTenantId" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+        <span class="hint">Directory (tenant) ID จาก App Registration</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SharePoint & folder config -->
+  <div class="card">
+    <div class="card-title"><span class="num-badge">2</span>SharePoint Folder ที่ต้องการ Watch</div>
+    <div class="card-sub">ระบบจะ scan folder นี้ตามช่วงเวลาที่กำหนด และตรวจสอบ subfolder ใหม่ที่มาถึงอัตโนมัติ</div>
+    <div class="field-grid col2">
+      <div class="field">
+        <label>SharePoint Site URL</label>
+        <input id="cSiteUrl" type="text" placeholder="https://siph.sharepoint.com/sites/FI-AP">
+      </div>
+      <div class="field">
+        <label>Document Library</label>
+        <input id="cLibrary" type="text" placeholder="Documents" value="Documents">
+      </div>
+    </div>
+    <div class="field-grid col2" style="margin-top:8px">
+      <div class="field">
+        <label>Folder Path ที่ Watch</label>
+        <input id="cFolder" type="text" placeholder="/FI-AP/Incoming" value="/FI-AP/Incoming">
+        <span class="hint">Path ใน Library ที่เอาไฟล์มาวาง</span>
+      </div>
+      <div class="field">
+        <label>ตรวจสอบทุก (นาที)</label>
+        <select id="cInterval">
+          <option value="1">ทุก 1 นาที</option>
+          <option value="2">ทุก 2 นาที</option>
+          <option value="5" selected>ทุก 5 นาที</option>
+          <option value="10">ทุก 10 นาที</option>
+          <option value="15">ทุก 15 นาที</option>
+          <option value="30">ทุก 30 นาที</option>
+        </select>
+        <span class="hint">ระบบจะ scan SharePoint ทุก N นาที</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Claude key -->
+  <div class="card">
+    <div class="card-title"><span class="num-badge">3</span>Claude AI API Key</div>
+    <div class="field-grid col2">
+      <div class="field">
+        <label>Claude API Key</label>
+        <input id="cClaudeKey" type="password" placeholder="sk-ant-api03-...">
+        <span class="hint">จาก console.anthropic.com → API Keys</span>
+      </div>
+      <div class="field">
+        <label>Folder Pattern Regex <span style="font-weight:400;color:var(--t3)">(อย่าแก้ถ้าไม่แน่ใจ)</span></label>
+        <input id="cPattern" type="text" value="^\d+_\d{2}\.\d{2}\.\d{2}_\d+$" placeholder="^\d+_\d{2}\.\d{2}\.\d{2}_\d+$">
+        <span class="hint">ตรวจจับ folder ที่ match เช่น <code>1_24.03.26_1</code></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-ghost" onclick="startDemo()">🧪 ทดลอง Demo Mode</button>
+    <button class="btn btn-ms btn-lg" onclick="saveAndConnect()">
+      <svg width="16" height="16" viewBox="0 0 23 23"><path fill="#fff" d="M0 0h11v11H0zm12 0h11v11H12zM0 12h11v11H0zm12 0h11v11H12z"/></svg>
+      Login Microsoft 365 & เริ่ม Watch
+    </button>
+  </div>
+
+</div>
+</div>
+
+<!-- ══════════ MAIN APP SCREEN ══════════ -->
+<div class="screen" id="scApp">
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo"><span class="chip">FI-AP</span>Auto Monitor</div>
+  <div class="pipe"></div>
+  <div class="status-pill sp-idle" id="watchStatus">
+    <span class="pill-dot"></span>
+    <span id="watchStatusText">Idle</span>
+  </div>
+  <div style="font-size:10px;color:var(--t3);margin-left:2px" id="nextScanText"></div>
+  <div class="spacer"></div>
+  <div style="font-size:10px;color:var(--t3)" id="topDate"></div>
+  <div class="user-pill" onclick="goSetup()" title="คลิกเพื่อกลับตั้งค่า">
+    <div class="avatar" id="userAvatar">?</div>
+    <span id="userName">Loading...</span>
+    <span style="font-size:8px;color:var(--t3)">⚙</span>
+  </div>
+</div>
+
+<div class="main-body">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sb-head">
+    <span>สรุปวันนี้</span>
+    <span id="todayLbl" style="font-size:8px"></span>
+  </div>
+  <div class="stats-row">
+    <div class="stat b"><span class="l">Bundle</span><span class="v" id="sTotal">0</span></div>
+    <div class="stat g"><span class="l">ผ่าน</span><span class="v" id="sPass">0</span></div>
+    <div class="stat a"><span class="l">เตือน</span><span class="v" id="sWarn">0</span></div>
+    <div class="stat r"><span class="l">ไม่ผ่าน</span><span class="v" id="sFail">0</span></div>
+  </div>
+
+  <div style="margin:0 8px 6px;background:var(--s3);border:1px solid var(--border);border-radius:var(--r);padding:6px 8px">
+    <div style="font-size:9px;font-weight:700;color:var(--t3);margin-bottom:2px">WATCHING</div>
+    <div style="font-size:9px;font-family:monospace;color:var(--blue-t);font-weight:600;word-break:break-all" id="watchPath">-</div>
+    <div style="font-size:8px;color:var(--t3);margin-top:2px" id="watchInterval">-</div>
+  </div>
+
+  <div class="queue-head">
+    <span>Bundle Queue</span>
+    <span id="qCnt" style="font-size:8px">0</span>
+  </div>
+  <div class="queue" id="queueList">
+    <div class="empty-q"><div class="eq-icon">📭</div><div class="eq-title">รอ Folder ใหม่</div><div class="eq-sub">ระบบกำลัง Watch<br>SharePoint อยู่</div></div>
+  </div>
+</div>
+
+<!-- CENTER -->
+<div class="center">
+
+  <!-- Watch control -->
+  <div class="watch-card">
+    <div class="wc-info">
+      <div class="wc-title" id="wcTitle">กำลัง Watch SharePoint...</div>
+      <div class="wc-sub" id="wcPath">-</div>
+    </div>
+    <div class="wc-controls">
+      <select class="interval-select" id="intervalSelect" onchange="changeInterval(this.value)">
+        <option value="1">1 นาที</option>
+        <option value="2">2 นาที</option>
+        <option value="5" selected>5 นาที</option>
+        <option value="10">10 นาที</option>
+        <option value="15">15 นาที</option>
+        <option value="30">30 นาที</option>
+      </select>
+      <button class="btn btn-ghost btn-sm" onclick="forceScan()" id="forceScanBtn">🔍 Scan ทันที</button>
+      <button class="btn btn-red btn-sm" onclick="stopWatch()" id="stopBtn">⏹ หยุด</button>
+    </div>
+  </div>
+
+  <!-- Terminal log -->
+  <div class="terminal">
+    <div class="terminal-bar">
+      <div class="term-dot" style="background:#ff5f57"></div>
+      <div class="term-dot" style="background:#febc2e"></div>
+      <div class="term-dot" style="background:#28c840"></div>
+      <div class="term-title">FI-AP SharePoint Watcher · Live Log</div>
+      <div class="term-badge" id="logCount">0 events</div>
+    </div>
+    <div class="log-content" id="logBox">
+      <div class="ll"><span class="lt">--:--:--</span><span class="lm dim">เริ่มต้นระบบ...</span></div>
+    </div>
+  </div>
+
+  <!-- Folder timeline -->
+  <div class="timeline-card">
+    <div class="tc-head">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+      <span class="tc-title">Folder Timeline</span>
+      <span style="font-size:9px;color:var(--t3)" id="tlDate">วันนี้</span>
+    </div>
+    <div class="tc-body" id="folderTimeline">
+      <div style="text-align:center;padding:16px;font-size:10px;color:var(--t3)">รอการ Scan ครั้งแรก...</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- RIGHT PANEL -->
+<div class="right-panel">
+  <div class="rp-head">ผลการตรวจสอบ AI</div>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('verdict',this)">สรุปผล</button>
+    <button class="tab" onclick="switchTab('checks',this)">Checklist</button>
+    <button class="tab" onclick="switchTab('exc',this)">บกพร่อง</button>
+    <button class="tab" onclick="switchTab('report',this)">รายงาน</button>
+  </div>
+  <div class="tab-body" id="tabBody">
+    <div class="empty-right">
+      <div class="er-icon">🤖</div>
+      <div class="er-title">รอการวิเคราะห์</div>
+      <div class="er-sub">ระบบกำลัง Watch SharePoint<br>เมื่อมี Folder ใหม่จะวิเคราะห์ทันที</div>
+    </div>
+  </div>
+</div>
+
+</div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// CONFIG & STATE
+// ══════════════════════════════════════════════════════════
+let CFG = {};
+let msalInst = null;
+let token = null;
+let acct = null;
+let watchTimer = null;
+let countdownTimer = null;
+let nextScanAt = null;
+let logEventCount = 0;
+let isDemoMode = false;
+
+const S = {
+  bundles: [],           // all processed bundles
+  active: null,          // currently viewing
+  knownFolders: new Set(), // already processed folder names
+  stats: {total:0, pass:0, warn:0, fail:0},
+  driveCache: null
+};
+
+const thTime = () => new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const thDate = () => new Date().toLocaleDateString('th-TH',{year:'numeric',month:'long',day:'numeric'});
+const delay = ms => new Promise(r => setTimeout(r, ms));
+
+// Folder pattern: {running}_{DD.MM.YY}_{seq}
+// e.g. 1_24.03.26_1  or  12_01.04.26_3
+function isFolderMatch(name, pattern) {
+  try { return new RegExp(pattern).test(name); }
+  catch { return /^\d+_\d{2}\.\d{2}\.\d{2}_\d+$/.test(name); }
+}
+
+function parseFolderName(name) {
+  // e.g. "1_24.03.26_1" → {running:1, date:"24.03.26", seq:1}
+  const m = name.match(/^(\d+)_(\d{2})\.(\d{2})\.(\d{2})_(\d+)$/);
+  if (!m) return null;
+  return {
+    running: parseInt(m[1]),
+    day: m[2], month: m[3], year: m[4],
+    seq: parseInt(m[5]),
+    dateStr: `${m[2]}.${m[3]}.${m[4]}`,
+    label: name
+  };
+}
+
+// Doc type detection
+const DOC_PATTERNS = [
+  {key:'hlk', p:['hlk_','concept_','hlk-','หลักการ'], label:'หลักการ'},
+  {key:'quo', p:['quo_','quotation_','quote_'], label:'ใบเสนอราคา'},
+  {key:'b06', p:['bk06','b06_','บก06'], label:'บก.06'},
+  {key:'prr', p:['prr_','pr_report','pr-report','prrep'], label:'PR Report ข.'},
+  {key:'por', p:['por_','po_report','po-report','porep'], label:'PO Report ส.'},
+  {key:'pr',  p:['pr_','pr-'], label:'PR'},
+  {key:'po',  p:['po_','po-'], label:'PO'},
+  {key:'inv', p:['inv_','invoice_','tax_'], label:'Tax Invoice'},
+  {key:'gr',  p:['gr_','gr-','grn_'], label:'GR Document'},
+];
+const FILE_EXT = {pdf:'pdf',png:'img',jpg:'img',jpeg:'img',tiff:'img',tif:'img',bmp:'img',webp:'img',gif:'img',docx:'word',doc:'word',xlsx:'excel',xls:'excel',csv:'excel',ods:'excel'};
+const CAT_LABEL = {hlk:'หลักการ',quo:'ใบเสนอราคา',b06:'บก.06',pr:'PR',prr:'PR Report ข.',por:'PO Report ส.',po:'PO',inv:'Tax Invoice',gr:'GR Document'};
+
+function detectDoc(name) {
+  const lower = name.toLowerCase();
+  for (const d of DOC_PATTERNS) if (d.p.some(p => lower.includes(p))) return d;
+  return {key:'other', label:'เอกสารอื่น'};
+}
+function getExt(name) { return (name.split('.').pop()||'').toLowerCase(); }
+function getFileType(name) { return FILE_EXT[getExt(name)] || 'other'; }
+
+// ══════════════════════════════════════════════════════════
+// SETUP
+// ══════════════════════════════════════════════════════════
+function loadSaved() {
+  try {
+    const s = JSON.parse(localStorage.getItem('fiap_v5')||'{}');
+    if (s.clientId) document.getElementById('cClientId').value = s.clientId;
+    if (s.tenantId) document.getElementById('cTenantId').value = s.tenantId;
+    if (s.siteUrl)  document.getElementById('cSiteUrl').value  = s.siteUrl;
+    if (s.library)  document.getElementById('cLibrary').value  = s.library;
+    if (s.folder)   document.getElementById('cFolder').value   = s.folder;
+    if (s.claudeKey) document.getElementById('cClaudeKey').value = s.claudeKey;
+    if (s.interval) document.getElementById('cInterval').value = s.interval;
+    if (s.pattern)  document.getElementById('cPattern').value  = s.pattern;
+  } catch {}
+}
+
+function saveAndConnect() {
+  CFG = {
+    clientId:  document.getElementById('cClientId').value.trim(),
+    tenantId:  document.getElementById('cTenantId').value.trim(),
+    siteUrl:   document.getElementById('cSiteUrl').value.trim(),
+    library:   document.getElementById('cLibrary').value.trim() || 'Documents',
+    folder:    document.getElementById('cFolder').value.trim() || '/FI-AP/Incoming',
+    claudeKey: document.getElementById('cClaudeKey').value.trim(),
+    interval:  parseInt(document.getElementById('cInterval').value) || 5,
+    pattern:   document.getElementById('cPattern').value.trim() || '^\\d+_\\d{2}\\.\\d{2}\\.\\d{2}_\\d+$'
+  };
+  if (!CFG.clientId || !CFG.tenantId) { alert('กรุณาใส่ Azure AD Client ID และ Tenant ID\n\nหรือกด "ทดลอง Demo Mode"'); return; }
+  if (!CFG.claudeKey) { alert('กรุณาใส่ Claude API Key'); return; }
+  localStorage.setItem('fiap_v5', JSON.stringify(CFG));
+  initMSAL();
+}
+
+function initMSAL() {
+  const cfg = {auth:{clientId:CFG.clientId,authority:`https://login.microsoftonline.com/${CFG.tenantId}`,redirectUri:location.href.split('?')[0].split('#')[0]},cache:{cacheLocation:'sessionStorage'}};
+  try {
+    msalInst = new msal.PublicClientApplication(cfg);
+    msalInst.initialize().then(()=>msalInst.loginPopup({scopes:['Files.Read.All','Sites.Read.All','User.Read']}).then(r=>{
+      acct = r.account;
+      return msalInst.acquireTokenSilent({scopes:['Files.Read.All','Sites.Read.All'],account:acct});
+    }).then(r=>{token=r.accessToken; launchApp();}).catch(e=>alert('Login ไม่สำเร็จ: '+e.message))).catch(e=>alert('MSAL Error: '+e.message));
+  } catch(e) { alert('Error: '+e.message); }
+}
+
+function startDemo() {
+  isDemoMode = true;
+  CFG = {siteUrl:'https://siph.sharepoint.com/sites/FI-AP',library:'Documents',folder:'/FI-AP/Incoming',claudeKey:'',interval:5,pattern:'^\\d+_\\d{2}\\.\\d{2}\\.\\d{2}_\\d+$'};
+  acct = {username:'demo@siph.or.th',name:'Demo User'};
+  launchApp();
+}
+
+function goSetup() { stopWatch(); showScreen('scSetup'); }
+
+// ══════════════════════════════════════════════════════════
+// LAUNCH APP
+// ══════════════════════════════════════════════════════════
+function launchApp() {
+  showScreen('scApp');
+  document.getElementById('topDate').textContent = thDate();
+  document.getElementById('todayLbl').textContent = new Date().toLocaleDateString('th-TH',{month:'short',day:'numeric'});
+  document.getElementById('userName').textContent = acct?.name || acct?.username || 'User';
+  document.getElementById('userAvatar').textContent = (acct?.name||acct?.username||'U')[0].toUpperCase();
+  document.getElementById('watchPath').textContent = CFG.siteUrl + CFG.folder;
+  document.getElementById('watchInterval').textContent = `Scan ทุก ${CFG.interval} นาที`;
+  document.getElementById('wcPath').textContent = CFG.siteUrl + CFG.folder;
+  document.getElementById('intervalSelect').value = String(CFG.interval);
+  document.getElementById('tlDate').textContent = 'วันที่ '+new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
+
+  log('ระบบเริ่มต้น — Watch: '+CFG.folder, 'info');
+  if (isDemoMode) log('🧪 Demo Mode — จำลองการรับ Folder ใหม่', 'sp');
+
+  setWatchStatus('scanning');
+  startWatcher();
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));
+  document.getElementById(id).classList.add('show');
+}
+
+// ══════════════════════════════════════════════════════════
+// WATCHER ENGINE
+// ══════════════════════════════════════════════════════════
+let demoRunningNum = 0;
+
+function startWatcher() {
+  scheduleScan();
+}
+
+function scheduleScan() {
+  clearTimers();
+  scan().then(() => {
+    const ms = CFG.interval * 60 * 1000;
+    nextScanAt = Date.now() + ms;
+    updateCountdown();
+    countdownTimer = setInterval(updateCountdown, 1000);
+    watchTimer = setTimeout(() => { clearInterval(countdownTimer); scheduleScan(); }, ms);
+  });
+}
+
+function clearTimers() {
+  clearTimeout(watchTimer);
+  clearInterval(countdownTimer);
+}
+
+function updateCountdown() {
+  if (!nextScanAt) return;
+  const sec = Math.max(0, Math.round((nextScanAt - Date.now()) / 1000));
+  const m = Math.floor(sec/60), s = sec%60;
+  document.getElementById('nextScanText').textContent = sec > 0 ? `(Scan อีก ${m}:${String(s).padStart(2,'0')})` : '';
+}
+
+function forceScan() {
+  clearTimers();
+  nextScanAt = null;
+  document.getElementById('nextScanText').textContent = '';
+  scheduleScan();
+}
+
+function stopWatch() {
+  clearTimers();
+  nextScanAt = null;
+  document.getElementById('nextScanText').textContent = '';
+  setWatchStatus('idle');
+  log('หยุด Watch แล้ว', 'warn');
+}
+
+function changeInterval(val) {
+  CFG.interval = parseInt(val);
+  document.getElementById('watchInterval').textContent = `Scan ทุก ${CFG.interval} นาที`;
+  clearTimers();
+  nextScanAt = null;
+  document.getElementById('nextScanText').textContent = '';
+  setTimeout(scheduleScan, 500);
+  log(`เปลี่ยน interval เป็น ${CFG.interval} นาที`, 'info');
+}
+
+// ══════════════════════════════════════════════════════════
+// SCAN SHAREPOINT
+// ══════════════════════════════════════════════════════════
+async function scan() {
+  setWatchStatus('scanning');
+  log('🔍 Scan SharePoint: '+CFG.folder, 'info');
+
+  try {
+    let folders = [];
+
+    if (isDemoMode) {
+      folders = await demoGetFolders();
+    } else {
+      await refreshToken();
+      const {driveId} = await getDriveInfo();
+      folders = await listSubfolders(driveId, CFG.folder);
+    }
+
+    // Filter by pattern
+    const matched = folders.filter(f => isFolderMatch(f.name, CFG.pattern));
+    log(`พบ ${matched.length} folder ตรง pattern (ทั้งหมด ${folders.length} folder)`, matched.length > 0 ? 'ok' : 'dim');
+
+    // Find NEW folders (not yet processed)
+    const newFolders = matched.filter(f => !S.knownFolders.has(f.name));
+
+    if (newFolders.length === 0) {
+      log('ไม่มี folder ใหม่', 'dim');
+      setWatchStatus('watch');
+      updateTimeline(matched);
+      return;
+    }
+
+    // Sort new folders by running number
+    newFolders.sort((a,b) => {
+      const pa = parseFolderName(a.name), pb = parseFolderName(b.name);
+      return (pa?.running||0) - (pb?.running||0);
+    });
+
+    log(`🆕 พบ ${newFolders.length} folder ใหม่! → เริ่มวิเคราะห์...`, 'new');
+    setWatchStatus('processing');
+    updateTimeline(matched);
+
+    for (const folder of newFolders) {
+      S.knownFolders.add(folder.name);
+      await processFolder(folder);
+    }
+
+    setWatchStatus('watch');
+    updateTimeline(matched);
+
+  } catch(err) {
+    log('Scan Error: '+err.message, 'err');
+    setWatchStatus('watch');
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// DEMO FOLDER SIMULATION
+// ══════════════════════════════════════════════════════════
+const DEMO_FOLDERS_INITIAL = [
+  { name:'1_24.03.26_1', id:'d-f1', files: [
+    {id:'d-f1-1', name:'PR_1100094868.pdf', size:102400, demoText:`PR: 1100094868 วันที่ 24/03/2569\nสินค้า: ถุงมือยาง Nitrile M 10กล่อง มูลค่า 5,000บาท\nคณะกรรมการ: นพ.สมชาย พว.สมหญิง อ้างอิง: สผ.3323/2567`},
+    {id:'d-f1-2', name:'PO_4100109818.pdf', size:140000, demoText:`PO: 4100109818 วันที่ 24/03/2569 PR: 1100094868\nผู้ขาย: บริษัทเมดิคัล ซัพพลาย TAX: 0105567123456\nถุงมือยาง 10กล่อง × 500 = 5,000 ส่ง 30วัน ผอ.ลงนาม`},
+    {id:'d-f1-3', name:'INV_IV6802025.jpg', size:85000, demoText:`ใบกำกับภาษี IV6802025 สำนักงานใหญ่ TAX: 0105567123456\nถุงมือยาง 10กล่อง × 500 = 5,000 VAT: 350 รวม: 5,350\nผู้รับ: พว.สมหญิง ผู้ส่ง: นายวิทย์ 24/03/2569`},
+    {id:'d-f1-4', name:'GR_5000000861.pdf', size:108000, demoText:`GR: 5000000861 PO: 4100109818 INV: IV6802025\nถุงมือยาง 10กล่อง คณะกรรมการ: พว.สมหญิง ลงนาม\nพัสดุ: นางสาวมาลี ผอ.อนุมัติเบิกจ่าย ลงนาม`},
+  ]},
+  { name:'2_24.03.26_2', id:'d-f2', files: [
+    {id:'d-f2-1', name:'PR_1100094902.pdf', size:98000, demoText:`PR: 1100094902 วันที่ 24/03/2569\nน้ำเกลือ NaCl 0.9% 200 ถุง 9,000บาท\nผู้มีอำนาจ: ผอ.นพ.สมศักดิ์ ลงนาม`},
+    {id:'d-f2-2', name:'PO_4100109840.docx', size:56000, demoText:`PO: 4100109840 PR: 1100094902\nน้ำเกลือ NaCl 200 ถุง @ 45 = 9,000 ส่ง 15วัน\nผู้ขาย: ฟาร์มาซี ดิสทริบิวเตอร์ TAX ID: ไม่ระบุ`},
+    {id:'d-f2-3', name:'INV_PH20250118.pdf', size:72000, demoText:`Invoice PH20250118 วันที่ 24/03/2569\nน้ำเกลือ 200 ถุง @ 45 = 9,000 VAT: 630 รวม: 9,630\nหมายเหตุ: ไม่มีลายเซ็นผู้รับสินค้า`},
+  ]},
+];
+
+let demoExtraQueued = false;
+async function demoGetFolders() {
+  await delay(400 + Math.random()*300);
+  const base = [...DEMO_FOLDERS_INITIAL];
+  // Simulate new folder arriving after first scan
+  if (S.knownFolders.size >= 2 && !demoExtraQueued) {
+    demoExtraQueued = true;
+    setTimeout(() => {
+      log('📬 มีไฟล์ใหม่วางใน SharePoint! folder: 3_24.03.26_3', 'new');
+    }, 3000);
+  }
+  if (demoExtraQueued && S.knownFolders.has('2_24.03.26_2')) {
+    base.push({
+      name:'3_24.03.26_3', id:'d-f3', files:[
+        {id:'d-f3-1', name:'HLK_5112.pdf', size:92000, demoText:`หลักการ สผ.5112/2567 เข็มฉีดยา 5ml วงเงิน 60,000 คณะกรรมการ: นพ.สมชาย ผอ.ลงนาม`},
+        {id:'d-f3-2', name:'PR_1100094915.pdf', size:110000, demoText:`PR: 1100094915 เข็มฉีดยา 5ml 500กล่อง 60,000บาท คณะกรรมการ: นพ.สมชาย พว.สมหญิง`},
+        {id:'d-f3-3', name:'PO_4100109855.xlsx', size:48000, demoText:`PO: 4100109855 PR: 1100094915\nเข็มฉีดยา 500กล่อง @ 120 = 60,000 ส่ง 45วัน\nผู้ขาย: เฮลท์แคร์ อีควิปเมนต์ TAX: 0105565098765`},
+        {id:'d-f3-4', name:'INV_HE2568001.jpg', size:95000, demoText:`ใบกำกับภาษี HE2568001 สำนักงานใหญ่\nเข็มฉีดยา 500กล่อง @ 120 = 60,000 VAT: 4,200 รวม: 64,200\nหมายเหตุ: ระบุว่า"ใบกำกับภาษีอย่างย่อ" — ขาดชื่อผู้ซื้อ`},
+        {id:'d-f3-5', name:'GR_5000000910.pdf', size:105000, demoText:`GR: 5000000910 PO: 4100109855\nเข็มฉีดยา 500กล่อง คณะกรรมการ: ลงนาม\nหมายเหตุ: ผู้อนุมัติเบิกจ่ายยังไม่ลงนาม`},
+      ]
+    });
+  }
+  return base;
+}
+
+// ══════════════════════════════════════════════════════════
+// GRAPH API
+// ══════════════════════════════════════════════════════════
+async function refreshToken() {
+  const r = await msalInst.acquireTokenSilent({scopes:['Files.Read.All','Sites.Read.All'],account:acct}).catch(async()=>{
+    return msalInst.acquireTokenPopup({scopes:['Files.Read.All','Sites.Read.All']});
+  });
+  token = r.accessToken;
+}
+
+async function graphGet(url) {
+  const r = await fetch(url,{headers:{Authorization:'Bearer '+token}});
+  if (!r.ok) throw new Error(`Graph ${r.status}`);
+  return r.json();
+}
+
+async function getDriveInfo() {
+  if (S.driveCache) return S.driveCache;
+  const host = new URL(CFG.siteUrl).hostname;
+  const path = new URL(CFG.siteUrl).pathname;
+  const site = await graphGet(`https://graph.microsoft.com/v1.0/sites/${host}:${path}`);
+  const drives = await graphGet(`https://graph.microsoft.com/v1.0/sites/${site.id}/drives`);
+  const drive = drives.value.find(d=>d.name===CFG.library||d.displayName===CFG.library)||drives.value[0];
+  S.driveCache = {siteId:site.id, driveId:drive.id};
+  return S.driveCache;
+}
+
+async function listSubfolders(driveId, folderPath) {
+  const clean = folderPath.replace(/^\//,'');
+  const url = clean
+    ? `https://graph.microsoft.com/v1.0/drives/${driveId}/root:/${clean}:/children?$select=id,name,folder,file,size,lastModifiedDateTime&$top=200`
+    : `https://graph.microsoft.com/v1.0/drives/${driveId}/root/children?$select=id,name,folder,file,size,lastModifiedDateTime&$top=200`;
+  const data = await graphGet(url);
+  return (data.value||[]).filter(i=>i.folder); // only folders
+}
+
+async function listFilesInFolder(driveId, folderPath) {
+  const clean = folderPath.replace(/^\//,'');
+  const url = `https://graph.microsoft.com/v1.0/drives/${driveId}/root:/${clean}:/children?$select=id,name,file,size,lastModifiedDateTime,@microsoft.graph.downloadUrl&$top=100`;
+  const data = await graphGet(url);
+  return (data.value||[]).filter(i=>i.file);
+}
+
+async function downloadFile(driveId, fileId, dlUrl) {
+  const url = dlUrl || `https://graph.microsoft.com/v1.0/drives/${driveId}/items/${fileId}/content`;
+  const headers = dlUrl ? {} : {Authorization:'Bearer '+token};
+  const r = await fetch(url,{headers});
+  if (!r.ok) throw new Error('Download failed '+r.status);
+  return r.arrayBuffer();
+}
+
+// ══════════════════════════════════════════════════════════
+// PROCESS FOLDER
+// ══════════════════════════════════════════════════════════
+async function processFolder(folder) {
+  const parsed = parseFolderName(folder.name);
+  log(`📂 ประมวลผล ${folder.name} (running#${parsed?.running} วัน ${parsed?.dateStr} seq:${parsed?.seq})`, 'sp');
+
+  // Add to queue as "processing"
+  const bundle = {
+    id: folder.id, name: folder.name, parsed,
+    files: [], docTexts: {}, result: null, status: 'processing'
+  };
+  S.bundles.unshift(bundle);
+  addToQueue(bundle);
+
+  try {
+    // Get files
+    let files = [];
+    if (isDemoMode) {
+      files = folder.files || [];
+      await delay(300);
+    } else {
+      const {driveId} = await getDriveInfo();
+      files = await listFilesInFolder(driveId, CFG.folder+'/'+folder.name);
+    }
+
+    bundle.files = files;
+    log(`  พบ ${files.length} ไฟล์ใน ${folder.name}`, 'ok');
+    updateQueueItem(bundle.name, 'processing');
+    updateTimeline();
+
+    // Extract each file
+    for (const f of files) {
+      const docType = detectDoc(f.name);
+      const fileType = getFileType(f.name);
+      log(`  ↓ ${f.name} [${fileType.toUpperCase()}] → ${docType.label}`, 'dim');
+
+      try {
+        let text = '';
+        if (isDemoMode) {
+          await delay(150 + Math.random()*200);
+          text = f.demoText || `[Demo] ${f.name}`;
+        } else {
+          const {driveId} = await getDriveInfo();
+          const buf = await downloadFile(driveId, f.id, f['@microsoft.graph.downloadUrl']);
+          text = await extractText(buf, fileType, f.name);
+        }
+        bundle.docTexts[docType.key] = (bundle.docTexts[docType.key]||'') + text + '\n';
+        log(`  ✓ Extract: ${docType.label} (${text.length} chars)`, 'ok');
+      } catch(e) {
+        log(`  ✗ ${f.name}: ${e.message}`, 'err');
+      }
+    }
+
+    // AI Analysis
+    log(`  🤖 AI ตรวจสอบ Official Checklist...`, 'info');
+    const result = await analyzeBundle(bundle);
+    result.timestamp = thTime();
+    result.folderName = folder.name;
+    bundle.result = result;
+    bundle.status = result.verdict.toLowerCase();
+
+    S.stats.total++;
+    if (result.verdict==='PASS') S.stats.pass++;
+    else if (result.verdict==='WARN') S.stats.warn++;
+    else S.stats.fail++;
+    updateStats();
+
+    updateQueueItem(bundle.name, result.verdict.toLowerCase());
+    log(`  ✅ ${folder.name} → ${result.verdict} (${result.score}/100): ${result.summary}`, result.verdict==='PASS'?'ok':result.verdict==='WARN'?'warn':'err');
+
+    // Auto-select if first result
+    if (S.bundles.filter(b=>b.result).length === 1) {
+      S.active = bundle;
+      switchTabTo('verdict');
+    }
+    updateTimeline();
+
+  } catch(err) {
+    bundle.status = 'fail';
+    log(`  ✗ Error: ${err.message}`, 'err');
+    updateQueueItem(bundle.name, 'fail');
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// TEXT EXTRACTION
+// ══════════════════════════════════════════════════════════
+async function extractText(buf, type, name) {
+  if (type === 'pdf') {
+    const b64 = ab2b64(buf);
+    return callExtract([{type:'document',source:{type:'base64',media_type:'application/pdf',data:b64}},{type:'text',text:'Extract ข้อมูลสำคัญทั้งหมดเป็น field:value ทีละบรรทัด'}]);
+  }
+  if (type === 'img') {
+    const ext = getExt(name);
+    const mm = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',tiff:'image/tiff',tif:'image/tiff',bmp:'image/bmp',webp:'image/webp'};
+    return callExtract([{type:'image',source:{type:'base64',media_type:mm[ext]||'image/jpeg',data:ab2b64(buf)}},{type:'text',text:'อ่านและ Extract ข้อมูลทั้งหมดเป็น field:value ทีละบรรทัด'}]);
+  }
+  if (type === 'word') {
+    const r = await mammoth.extractRawText({arrayBuffer:buf});
+    return r.value || '';
+  }
+  if (type === 'excel') {
+    const wb = XLSX.read(buf,{type:'array'});
+    return wb.SheetNames.map(s=>`=== ${s} ===\n${XLSX.utils.sheet_to_csv(wb.Sheets[s])}`).join('\n');
+  }
+  return '';
+}
+
+function ab2b64(buf) {
+  let b=''; const u=new Uint8Array(buf);
+  for(let i=0;i<u.byteLength;i++) b+=String.fromCharCode(u[i]);
+  return btoa(b);
+}
+
+async function callExtract(content) {
+  if (!CFG.claudeKey) return '[no api key]';
+  const r = await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':CFG.claudeKey,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:800,messages:[{role:'user',content}]})});
+  const d = await r.json(); if(d.error) throw new Error(d.error.message);
+  return d.content?.find(b=>b.type==='text')?.text||'';
+}
+
+// ══════════════════════════════════════════════════════════
+// AI ANALYSIS
+// ══════════════════════════════════════════════════════════
+const CHECKLIST = `[Official Checklist 9 หมวด — ตรวจทุกรายการ]
+1.หลักการ: 1.1เลขที่/วันที่ 1.2Budget Ref 1.3รายละเอียด/วงเงิน 1.4วงเงินงบ 1.5คณะกรรมการ 1.6ผู้มีอำนาจลงนาม
+2.ใบเสนอราคา: 2.1หัวเอกสาร 2.2วันที่ 2.3ราคา/VAT/รวม 2.4ยืนราคา 2.5กำหนดส่ง
+3.บก.06: 3.1โครงการ/วงเงิน 3.2วงเงิน 3.3ราคากลาง 3.4วันที่ราคากลาง 3.5แหล่งราคากลาง 3.6ผู้กำหนด 3.7อ้างอิงหลักการ
+4.PR: 4.1เลขที่/วันที่ 4.2รายละเอียด/จำนวน/มูลค่า 4.3คณะกรรมการ 4.4ลายเซ็น 4.5อ้างหลักการ
+5.PR Report ข.: 5.1เลขที่ 5.2วันที่ 5.3รายการ 5.4ราคากลาง/วงเงิน 5.5กำหนดส่ง 5.6ผู้กำหนดราคา 5.7คณะตรวจรับ 5.8ผู้มีอำนาจ 5.9อ้างหลักการ
+6.PO Report ส.: 6.1เลขที่ 6.2อ้างหลักการ/วงเงิน 6.3จำนวน/กำหนดส่ง 6.4ลายเซ็น
+7.PO: 7.1ชื่อ/ที่อยู่รพ./TAX ID 7.2เลขที่PO 7.3TAX ID ผู้ขาย/ชื่อ/ที่อยู่ 7.4วันที่ 7.5อ้างPR 7.6วันที่ขอซื้อ 7.7สินค้า/ปริมาณ/มูลค่า 7.8กำหนดส่ง 7.9ลายเซ็นผู้มีอำนาจ 7.10อ้างPO 7.11ลายเซ็นผู้รับ/ผู้ขาย
+8.Tax Invoice: 8.1ระบุ"ใบกำกับภาษี" 8.2ชื่อ/ที่อยู่/TAX ID ผู้ออก 8.3ชื่อ/ที่อยู่ผู้ซื้อ 8.4เลขที่ 8.5สินค้า/มูลค่า 8.6VATแยก 8.7วัน/เดือน/ปี 8.8สนง.ใหญ่/สาขา 8.9ลายเซ็นผู้รับ+วันที่ 8.10ลายเซ็นผู้ส่ง+วันที่
+9.GR Document: 9.1เลขที่ตรวจรับ 9.2วันที่เข้าระบบ 9.3อ้างPO 9.4อ้างหลักการ 9.5กำหนดส่ง 9.6อ้างInvoice 9.7วันรับสินค้า 9.8วันรับเอกสาร 9.9สินค้า/ปริมาณ/ราคา 9.10คณะกรรมการลงนาม 9.11พัสดุลงนาม 9.12ผู้มีอำนาจอนุมัติเบิกจ่าย`;
+
+async function analyzeBundle(bundle) {
+  const secs = Object.entries(CAT_LABEL).map(([k,l])=>`[${l}]\n${bundle.docTexts[k]||'(ไม่มีเอกสาร)'}`).join('\n\n');
+  const missing = Object.keys(CAT_LABEL).filter(k=>!bundle.docTexts[k]).map(k=>CAT_LABEL[k]);
+  const prompt = `คุณคือระบบตรวจสอบ FI-AP อย่างเป็นทางการ ยึด Official Checklist เป็นหลัก
+${CHECKLIST}
+${missing.length?`\n*** ไม่พบเอกสาร: ${missing.join(', ')} ***\n`:''}
+=== ข้อมูลจาก Folder: ${bundle.name} ===
+${secs}
+ตรวจทุกหมวดทุกข้อ ตอบ JSON เท่านั้น:
+{"verdict":"PASS|WARN|FAIL","score":0-100,"summary":"สรุปสั้น","docId":"เลขอ้างอิงหลัก","checks":[{"itemNo":"1.1","category":"ชื่อหมวด","catKey":"hlk|quo|b06|pr|prr|por|po|inv|gr","label":"ข้อตรวจ","status":"pass|warn|fail|skip","detail":"ผล"}],"exceptions":["ข้อบกพร่อง"],"recommendation":"คำแนะนำ","paymentReady":true|false}`;
+
+  if (!CFG.claudeKey || isDemoMode) {
+    // Demo results per bundle
+    const demos = {
+      '1_24.03.26_1': {verdict:'PASS',score:94,summary:'เอกสาร PR/PO/Invoice/GR ครบถ้วน ผ่านทุกข้อ',docId:'PO_4100109818',exceptions:[],recommendation:'พร้อมวางบิลและทำจ่ายได้ทันที',paymentReady:true,
+        checks:[{itemNo:'4.1',category:'PR',catKey:'pr',label:'เลขที่/วันที่ PR',status:'pass',detail:'PR 1100094868 วันที่ 24/03/2569'},{itemNo:'7.11',category:'PO',catKey:'po',label:'ลายเซ็นผู้รับ PO/ผู้ขาย',status:'pass',detail:'ลงนามครบ'},{itemNo:'8.6',category:'Tax Invoice',catKey:'inv',label:'VAT แยกชัดเจน',status:'pass',detail:'VAT 350 บาท'},{itemNo:'9.12',category:'GR',catKey:'gr',label:'ผู้มีอำนาจอนุมัติเบิกจ่าย',status:'pass',detail:'ผอ.นพ.สมศักดิ์ ลงนาม'}]},
+      '2_24.03.26_2': {verdict:'FAIL',score:48,summary:'ขาด GR Document และ Invoice ขาดลายเซ็นผู้รับ',docId:'PO_4100109840',exceptions:['ไม่พบ GR Document ใน folder','TAX ID ผู้ขายใน PO ไม่ระบุ','Invoice ขาดลายเซ็นผู้รับสินค้า'],recommendation:'ต้องรอ GR Document ก่อน และให้ผู้ขายแนบ Invoice ที่มีลายเซ็นผู้รับ',paymentReady:false,
+        checks:[{itemNo:'4.1',category:'PR',catKey:'pr',label:'เลขที่/วันที่ PR',status:'pass',detail:'PR 1100094902'},{itemNo:'7.3',category:'PO',catKey:'po',label:'TAX ID ผู้ขาย',status:'fail',detail:'ไม่ระบุ TAX ID ในเอกสาร'},{itemNo:'8.9',category:'Tax Invoice',catKey:'inv',label:'ลายเซ็นผู้รับ+วันที่',status:'fail',detail:'ไม่มีลายเซ็นผู้รับสินค้า'},{itemNo:'9.1',category:'GR',catKey:'gr',label:'เลขที่ตรวจรับ',status:'fail',detail:'ไม่พบ GR Document ใน folder'}]},
+      '3_24.03.26_3': {verdict:'WARN',score:72,summary:'Invoice ระบุ"อย่างย่อ"ขาดชื่อผู้ซื้อ และ GR ขาดลายเซ็นผู้อนุมัติ',docId:'PO_4100109855',exceptions:['Tax Invoice ระบุ"อย่างย่อ"ขาดชื่อผู้ซื้อ (ข้อ 8.3)','GR Document ขาดลายเซ็นผู้มีอำนาจอนุมัติเบิกจ่าย (ข้อ 9.12)'],recommendation:'แจ้งผู้ขายออก Tax Invoice ใหม่ที่ครบถ้วน และรอลายเซ็นผู้อนุมัติบน GR ก่อนทำจ่าย',paymentReady:false,
+        checks:[{itemNo:'8.1',category:'Tax Invoice',catKey:'inv',label:'ระบุ"ใบกำกับภาษี"',status:'pass',detail:'ระบุไว้แล้ว'},{itemNo:'8.3',category:'Tax Invoice',catKey:'inv',label:'ชื่อ/ที่อยู่ผู้ซื้อ',status:'fail',detail:'ระบุว่า"อย่างย่อ" — ขาดชื่อผู้ซื้อ'},{itemNo:'9.12',category:'GR',catKey:'gr',label:'ผู้มีอำนาจอนุมัติเบิกจ่าย',status:'fail',detail:'ยังไม่ลงนาม'}]}
+    };
+    await delay(600 + Math.random()*400);
+    return demos[bundle.name] || {verdict:'WARN',score:60,summary:'Demo result',docId:bundle.name,checks:[],exceptions:[],recommendation:'ตรวจสอบด้วยตนเอง',paymentReady:false};
+  }
+
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':CFG.claudeKey,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1500,messages:[{role:'user',content:prompt}]})});
+    const d = await r.json(); if(d.error) throw new Error(d.error.message);
+    const raw = d.content?.find(b=>b.type==='text')?.text||'';
+    const m = raw.replace(/```json|```/g,'').trim().match(/\{[\s\S]*\}/);
+    if(!m) throw new Error('parse fail');
+    return JSON.parse(m[0]);
+  } catch(e) {
+    return {verdict:'WARN',score:40,summary:'วิเคราะห์ไม่สำเร็จ',docId:bundle.name,checks:[],exceptions:['API Error: '+e.message],recommendation:'ตรวจสอบด้วยตนเอง',paymentReady:false};
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// UI HELPERS
+// ══════════════════════════════════════════════════════════
+function log(msg, type='dim') {
+  const b = document.getElementById('logBox');
+  const l = document.createElement('div');
+  l.className='ll';
+  l.innerHTML=`<span class="lt">${thTime()}</span><span class="lm ${type}">${msg}</span>`;
+  b.appendChild(l); b.scrollTop=b.scrollHeight;
+  logEventCount++;
+  document.getElementById('logCount').textContent=logEventCount+' events';
+}
+
+function setWatchStatus(st) {
+  const el = document.getElementById('watchStatus');
+  const txt = document.getElementById('watchStatusText');
+  const map = {idle:['sp-idle','หยุดแล้ว'],watch:['sp-watch','กำลัง Watch'],scanning:['sp-scanning','กำลัง Scan...'],processing:['sp-processing','กำลังวิเคราะห์']};
+  const [cls,label] = map[st]||['sp-idle',''];
+  el.className='status-pill '+cls;
+  txt.textContent = label;
+  const dot = el.querySelector('.pill-dot');
+  if (dot) dot.className='pill-dot'+(st!=='idle'?' anim-blink':'');
+  document.getElementById('wcTitle').textContent = {idle:'หยุด Watch แล้ว',watch:'Watch SharePoint อยู่...',scanning:'กำลัง Scan SharePoint...',processing:'กำลังวิเคราะห์เอกสาร...'}[st]||'';
+}
+
+function updateStats() {
+  ['Total','Pass','Warn','Fail'].forEach(k=>document.getElementById('s'+k).textContent=S.stats[k.toLowerCase()]);
+}
+
+// ── QUEUE ──
+function addToQueue(bundle) {
+  const list = document.getElementById('queueList');
+  if (list.querySelector('.empty-q')) list.innerHTML='';
+  const p = bundle.parsed;
+  const el = document.createElement('div');
+  el.className='bc new-anim active'; el.id='qb-'+bundle.name;
+  el.innerHTML=`
+    <div class="bc-icon"><span>📁</span><span>${p?.dateStr||''}</span></div>
+    <div class="bc-info">
+      <div class="bc-name">${bundle.name}</div>
+      <div class="bc-date">Running #${p?.running||'?'} · Seq ${p?.seq||'?'}</div>
+      <div class="bc-files">${bundle.files.length} ไฟล์</div>
+    </div>
+    <div class="sdot processing" id="dot-${bundle.name}"></div>
+    <div class="bc-badge processing" id="badge-${bundle.name}">ประมวลผล...</div>`;
+  el.onclick = ()=>{ if(bundle.result){ document.querySelectorAll('.bc').forEach(b=>b.classList.remove('active')); el.classList.add('active'); S.active=bundle; switchTabTo('verdict'); } };
+  document.querySelectorAll('.bc').forEach(b=>b.classList.remove('active'));
+  list.prepend(el);
+  document.getElementById('qCnt').textContent = list.querySelectorAll('.bc').length;
+}
+
+function updateQueueItem(name, status) {
+  const dot = document.getElementById('dot-'+name);
+  const badge = document.getElementById('badge-'+name);
+  if (dot) dot.className='sdot '+status;
+  if (badge) {
+    const map={pass:['pass','ผ่าน'],warn:['warn','มีข้อสังเกต'],fail:['fail','ไม่ผ่าน'],processing:['processing','ประมวลผล...']};
+    const [cls,txt]=map[status]||['waiting','รอ'];
+    badge.className='bc-badge '+cls; badge.textContent=txt;
+  }
+}
+
+// ── TIMELINE ──
+function updateTimeline(folders) {
+  const tl = document.getElementById('folderTimeline');
+  const allBundles = S.bundles;
+  if (allBundles.length === 0 && (!folders||folders.length===0)) {
+    tl.innerHTML='<div style="text-align:center;padding:16px;font-size:10px;color:var(--t3)">รอการ Scan ครั้งแรก...</div>';
+    return;
+  }
+
+  // Build from known bundles + matched folders
+  const known = new Map(allBundles.map(b=>[b.name,b]));
+  const rows = allBundles.map(b=>{
+    const r = b.result;
+    const fileTypeCounts = {};
+    (b.files||[]).forEach(f=>{ const t=getFileType(f.name); fileTypeCounts[t]=(fileTypeCounts[t]||0)+1; });
+    const docBadges = (b.files||[]).slice(0,6).map(f=>`<span class="dcb ${detectDoc(f.name).key}">${detectDoc(f.name).key.toUpperCase()}</span>`).join('');
+    const ftBadges = Object.entries(fileTypeCounts).map(([t,n])=>`<span class="ftb ${t}">${t.toUpperCase()}×${n}</span>`).join('');
+    const statusStr = b.status==='processing'?'processing':b.status||'waiting';
+    const statusLbl = {pass:'ผ่าน',warn:'มีข้อสังเกต',fail:'ไม่ผ่าน',processing:'กำลังวิเคราะห์',waiting:'รอ'}[statusStr]||statusStr;
+    return `<div class="fdr">
+      <div class="fdr-folder">📁 ${b.name}</div>
+      <div class="fdr-date">Running#${b.parsed?.running||'?'}</div>
+      <div class="fdr-files">${docBadges}${ftBadges}</div>
+      <div class="fdr-status ${statusStr}">${statusLbl}${r?` ${r.score}/100`:''}</div>
+    </div>`;
+  });
+
+  tl.innerHTML = rows.length ? rows.join('') : '<div style="text-align:center;padding:12px;font-size:10px;color:var(--t3)">ยังไม่มี Bundle</div>';
+}
+
+// ── RESULT TABS ──
+function switchTab(t,btn) {
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderTab(t);
+}
+function switchTabTo(t) {
+  document.querySelectorAll('.tab').forEach((b,i)=>b.classList.toggle('active',i===(['verdict','checks','exc','report'].indexOf(t))));
+  renderTab(t);
+}
+function renderTab(t) {
+  if(!S.active?.result) return;
+  const el=document.getElementById('tabBody');
+  if(t==='verdict') el.innerHTML=tVerdict(S.active);
+  else if(t==='checks') el.innerHTML=tChecks(S.active.result);
+  else if(t==='exc') el.innerHTML=tExc(S.active.result);
+  else el.innerHTML=tReport(S.active);
+}
+
+function tVerdict(bundle) {
+  const r=bundle.result;
+  const isP=r.verdict==='PASS',isW=r.verdict==='WARN';
+  const icon=isP?'✅':isW?'⚠️':'❌';
+  const lbl=isP?'ผ่านการตรวจสอบครบถ้วน':isW?'มีข้อสังเกต — ต้องทบทวน':'ไม่ผ่าน — ต้องแก้ไขก่อนทำจ่าย';
+  const sc=r.score||0,col=sc>=80?'#246038':sc>=60?'#884e00':'#9c1c1c';
+  const c=2*Math.PI*18,d=c*(1-sc/100);
+  const pc=r.checks?.filter(x=>x.status==='pass').length||0,wc=r.checks?.filter(x=>x.status==='warn').length||0,fc=r.checks?.filter(x=>x.status==='fail').length||0;
+  const p=bundle.parsed;
+  return `<div class="pb">
+    <div class="verdict-card vc ${r.verdict.toLowerCase()}">
+      <div class="v-ico">${icon}</div>
+      <div style="flex:1"><div class="v-ttl">${lbl}</div><div class="v-sub">${r.summary||''}</div>
+      <div style="font-size:8px;color:var(--t3);margin-top:4px">📁 ${bundle.name} · Running#${p?.running} · ${r.timestamp}</div></div>
+      <div class="score-ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="var(--border)" stroke-width="4"/>
+      <circle cx="22" cy="22" r="18" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${c}" stroke-dashoffset="${d}" stroke-linecap="round" transform="rotate(-90 22 22)"/>
+      <text x="22" y="26" text-anchor="middle" font-size="10" font-weight="800" fill="${col}">${sc}</text></svg>
+      <span class="sr-lbl">คะแนน</span></div>
+    </div>
+    <div><div class="section-title">ผลตรวจ</div><div class="mini-stats">
+      <div class="ms g"><span class="l">ผ่าน</span><span class="v">${pc}</span></div>
+      <div class="ms a"><span class="l">เตือน</span><span class="v">${wc}</span></div>
+      <div class="ms r"><span class="l">บกพร่อง</span><span class="v">${fc}</span></div>
+    </div></div>
+    ${r.exceptions?.length?`<div><div class="section-title" style="color:var(--red)">ข้อบกพร่องสำคัญ</div>${r.exceptions.map(e=>`<div class="exc-item"><span>✗</span><span>${e}</span></div>`).join('')}</div>`:''}
+    <div><div class="section-title">คำแนะนำ AI</div><div class="rec-box">${r.recommendation||'-'}</div></div>
+    <div class="pay-row ${r.paymentReady?'yes':'no'}">${r.paymentReady?'✓ พร้อมวางบิลและทำจ่าย':'✗ ยังไม่พร้อม — ต้องแก้ไขก่อน'}</div>
+  </div>`;
+}
+
+function tChecks(r){
+  const cats={};
+  r.checks?.forEach(c=>{ const k=c.catKey||'other'; (cats[k]||(cats[k]=[])).push(c); });
+  const order=['hlk','quo','b06','pr','prr','por','po','inv','gr'];
+  let h='<div class="pb">';
+  const done=new Set();
+  order.forEach(k=>{ if(cats[k]){ done.add(k);
+    h+=`<div><div class="cat-row"><span class="dcb ${k}">${CAT_LABEL[k]||k}</span></div>
+    ${cats[k].map(i=>`<div class="ci ${i.status==='skip'?'skip':i.status}"><span class="ci-icon"></span><span class="ci-no">${i.itemNo||''}</span><div><div class="ci-lbl">${i.label}</div><div class="ci-det">${i.detail}</div></div></div>`).join('')}</div>`;
+  }});
+  return h+'</div>';
+}
+
+function tExc(r){
+  const fails=r.checks?.filter(c=>c.status==='fail')||[];
+  const warns=r.checks?.filter(c=>c.status==='warn')||[];
+  return `<div class="pb">
+    ${r.exceptions?.length?`<div><div class="section-title" style="color:var(--red)">ข้อบกพร่องหลัก</div>${r.exceptions.map(e=>`<div class="exc-item"><span>✗</span><span>${e}</span></div>`).join('')}</div>`:''}
+    ${fails.length?`<div><div class="section-title" style="color:var(--red)">ไม่ผ่าน (${fails.length})</div>${fails.map(c=>`<div class="ci fail"><span class="ci-icon"></span><span class="ci-no">${c.itemNo||''}</span><div><div class="ci-lbl">[${CAT_LABEL[c.catKey||'']||''}] ${c.label}</div><div class="ci-det">${c.detail}</div></div></div>`).join('')}</div>`:'<div style="padding:8px;font-size:10px;color:var(--green)">✓ ไม่มีรายการไม่ผ่าน</div>'}
+    ${warns.length?`<div><div class="section-title" style="color:var(--amber)">มีข้อสังเกต (${warns.length})</div>${warns.map(c=>`<div class="ci warn"><span class="ci-icon"></span><span class="ci-no">${c.itemNo||''}</span><div><div class="ci-lbl">[${CAT_LABEL[c.catKey||'']||''}] ${c.label}</div><div class="ci-det">${c.detail}</div></div></div>`).join('')}</div>`:''}
+    <div class="pay-row ${r.paymentReady?'yes':'no'}">${r.paymentReady?'✓ พร้อมทำจ่าย':'✗ ยังไม่พร้อม'}</div>
+  </div>`;
+}
+
+function tReport(bundle){
+  const r=bundle.result;
+  const lines=[
+    'FI-AP OFFICIAL RECONCILE REPORT — Auto Watch Mode',
+    '='.repeat(52),
+    `Folder     : ${bundle.name}`,
+    `Running#   : ${bundle.parsed?.running||'?'} | วันที่ ${bundle.parsed?.dateStr} | Seq ${bundle.parsed?.seq||'?'}`,
+    `SharePoint : ${CFG.siteUrl}${CFG.folder}/${bundle.name}`,
+    `ไฟล์ทั้งหมด: ${bundle.files?.length||0} ไฟล์`,
+    `Ref Doc    : ${r.docId||'-'}`,
+    `ผลตรวจ     : ${r.verdict} (${r.score}/100)`,
+    `สรุป       : ${r.summary}`,
+    `เวลาตรวจ   : ${r.timestamp}`,'',
+    '─── ผลตรวจ Official Checklist ───',
+    ...(r.checks?.map(c=>`[${c.status.toUpperCase().padEnd(4)}] ${c.itemNo||''} ${c.category}|${c.label}: ${c.detail}`)||[]),
+    '','─── ข้อบกพร่อง ───',
+    ...(r.exceptions?.length?r.exceptions.map(e=>`• ${e}`):['(ไม่มี)']),
+    `คำแนะนำ   : ${r.recommendation}`,
+    `จ่ายได้    : ${r.paymentReady?'✓ พร้อม':'✗ ยังไม่พร้อม'}`,
+    '─── ไฟล์ที่ตรวจ ───',
+    ...(bundle.files?.map(f=>`[${detectDoc(f.name).key.toUpperCase().padEnd(4)}] [${getFileType(f.name).toUpperCase().padEnd(5)}] ${f.name}`)||[]),
+    '='.repeat(52),
+    'Engine: Microsoft Graph API + Claude AI',
+    'Trigger: Auto Watch · SharePoint Folder Pattern',
+    'Checklist: Official 9 หมวด 70+ รายการ'
+  ].join('\n');
+  return `<div class="pb"><div class="section-title">รายงานฉบับเต็ม</div><div class="report-pre">${lines}</div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:4px" onclick="doExport()">↓ Export .txt</button>
+  </div>`;
+}
+
+function doExport(){
+  if(!S.active?.result) return;
+  const b=S.active, r=b.result;
+  const txt=['FI-AP OFFICIAL RECONCILE',`Folder: ${b.name}`,`Verdict: ${r.verdict} (${r.score}/100)`,`Summary: ${r.summary}`,'Checks:','─'.repeat(40),...(r.checks?.map(c=>`[${c.status.toUpperCase()}] ${c.itemNo||''} ${c.category}|${c.label}: ${c.detail}`)||[]),'Exceptions:','─'.repeat(40),...(r.exceptions||['None']),`Recommendation: ${r.recommendation}`,`Payment Ready: ${r.paymentReady}`].join('\n');
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([txt],{type:'text/plain'})),download:`reconcile_${b.name}.txt`});
+  a.click();
+}
+
+// ══════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════
+loadSaved();
+</script>
+</body>
+</html>
